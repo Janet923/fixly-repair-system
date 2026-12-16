@@ -88,6 +88,11 @@
     <dialog id="ticketDialog"><form method="dialog" class="modal" id="ticketForm"><h2>新增報修</h2><div class="muted">填寫問題後，管理人員就能開始追蹤處理。</div><div class="form-grid"><label>標題<input name="title" required placeholder="例如：冷氣無法啟動" /></label><label>問題描述<textarea name="description" required placeholder="請描述發生時間、現象與已嘗試的處理方式"></textarea></label><label>類別<select name="category"><option>設備</option><option>網路</option><option>帳號</option><option>其他</option></select></label><label>優先級<select name="priority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option><option value="緊急">緊急</option></select></label></div><div class="modal-actions"><button class="btn" value="cancel">取消</button><button class="btn primary" value="default">送出報修</button></div></form></dialog>
     <dialog id="authDialog"><form method="dialog" class="modal" id="authForm"><h2>登入 Fixly</h2><div class="muted">使用 Supabase Auth 帳號登入後即可查看與新增報修。</div><div class="form-grid"><label>Email<input name="email" type="email" required autocomplete="email" /></label><label>密碼<input name="password" type="password" required autocomplete="current-password" /></label></div><div class="modal-actions"><button class="btn" value="cancel">取消</button><button class="btn" type="button" id="signupBtn">建立帳號</button><button class="btn primary" value="default">登入</button></div></form></dialog>
     <script src="./config.js"></script>
+    <script>
+      // GitHub Pages fallback: config.js may be unavailable while Pages is propagating.
+      window.FIXLY_SUPABASE_URL = window.FIXLY_SUPABASE_URL || 'https://pkkjjkdkwkqhtpuwmokb.supabase.co';
+      window.FIXLY_SUPABASE_ANON_KEY = window.FIXLY_SUPABASE_ANON_KEY || 'sb_publishable_1mo_YDVBmPSTkRAcIBKcNA_Zr3aiKno';
+    </script>
     <script type="module">
       import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
