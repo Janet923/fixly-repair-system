@@ -86,7 +86,7 @@
       </main>
     </div>
     <dialog id="ticketDialog"><form method="dialog" class="modal" id="ticketForm"><h2>新增報修</h2><div class="muted">填寫問題後，管理人員就能開始追蹤處理。</div><div class="form-grid"><label>標題<input name="title" required placeholder="例如：冷氣無法啟動" /></label><label>問題描述<textarea name="description" required placeholder="請描述發生時間、現象與已嘗試的處理方式"></textarea></label><label>類別<select name="category"><option>設備</option><option>網路</option><option>帳號</option><option>其他</option></select></label><label>優先級<select name="priority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option><option value="緊急">緊急</option></select></label></div><div class="modal-actions"><button class="btn" value="cancel">取消</button><button class="btn primary" value="default">送出報修</button></div></form></dialog>
-    <dialog id="authDialog"><form method="dialog" class="modal" id="authForm"><h2>登入 Fixly</h2><div class="muted">使用 Supabase Auth 帳號登入後即可查看與新增報修。</div><div class="form-grid"><label>Email<input name="email" type="email" required autocomplete="email" /></label><label>密碼<input name="password" type="password" required autocomplete="current-password" /></label></div><div class="modal-actions"><button class="btn" value="cancel">取消</button><button class="btn" type="button" id="signupBtn">建立帳號</button><button class="btn primary" value="default">登入</button></div></form></dialog>
+    <dialog id="authDialog"><form method="dialog" class="modal" id="authForm"><h2>登入 Fixly</h2><div class="muted">平常使用自訂帳號登入；Gmail 只用於註冊確認與忘記密碼。</div><div class="form-grid"><label>帳號<input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" autocomplete="username" placeholder="例如：janet01" /></label><label>密碼<input name="password" type="password" required minlength="8" autocomplete="current-password" /></label><label id="recoveryEmailLabel">找回用 Gmail（建立帳號時填寫）<input name="recoveryEmail" type="email" autocomplete="email" placeholder="name@gmail.com" /></label></div><div class="modal-actions"><button class="btn" type="button" id="cancelAuthBtn">取消</button><button class="btn" type="button" id="resetBtn">忘記密碼</button><button class="btn" type="button" id="signupBtn">建立帳號</button><button class="btn primary" value="default">登入</button></div></form></dialog>
     <script src="./config.js"></script>
     <script>
       // GitHub Pages fallback: config.js may be unavailable while Pages is propagating.
@@ -102,6 +102,12 @@
       const $ = (selector) => document.querySelector(selector);
       const statusLabel = (value) => ({ 待處理: 'pending', 處理中: 'progress', 已完成: 'done', 已取消: '' }[value] || '');
       const setNotice = (text, visible = true) => { $('#notice').textContent = text; $('#notice').style.display = visible ? 'block' : 'none'; };
+      const validUsername = (username) => /^[A-Za-z0-9._-]{3,32}$/.test(username);
+      const resolveLoginEmail = async (username) => {
+        const { data, error } = await supabase.rpc('resolve_login_email', { p_username: username.toLowerCase() });
+        if (error) throw error;
+        return data;
+      };
 
       function renderTickets(tickets) {
         $('#totalCount').textContent = tickets.length;
@@ -129,19 +135,35 @@
         event.preventDefault();
         if (!supabase) return;
         const form = new FormData(event.currentTarget);
-        const { error } = await supabase.auth.signInWithPassword({ email: form.get('email'), password: form.get('password') });
+        const username = String(form.get('username') || '').trim();
+        if (!validUsername(username)) { setNotice('帳號需為 3–32 個英數字、點、底線或連字號。'); return; }
+        let email;
+        try { email = await resolveLoginEmail(username); } catch (error) { setNotice(`找不到帳號：${error.message}`); return; }
+        if (!email) { setNotice('找不到這個帳號。'); return; }
+        const { error } = await supabase.auth.signInWithPassword({ email, password: form.get('password') });
         if (error) setNotice(`登入失敗：${error.message}`); else setNotice('登入成功。');
         $('#authDialog').close(); event.currentTarget.reset();
       });
       $('#signupBtn').addEventListener('click', async () => {
         if (!supabase) return;
         const form = new FormData($('#authForm'));
-        const email = form.get('email');
+        const username = String(form.get('username') || '').trim();
+        const recoveryEmail = String(form.get('recoveryEmail') || '').trim();
         const password = form.get('password');
-        if (!email || !password) { setNotice('請先填寫 Email 與密碼。'); return; }
-        const { error } = await supabase.auth.signUp({ email, password });
-        if (error) setNotice(`建立帳號失敗：${error.message}`); else setNotice('帳號已建立，請先到信箱確認 Email，再回來登入。');
+        if (!validUsername(username) || !recoveryEmail || !password || String(password).length < 8) { setNotice('請填寫有效帳號、Gmail 與至少 8 碼密碼。'); return; }
+        const { error } = await supabase.auth.signUp({ email: recoveryEmail, password, options: { data: { username } } });
+        if (error) setNotice(`建立帳號失敗：${error.message}`); else setNotice('帳號已建立，請到 Gmail 完成一次確認；之後登入只需帳號與密碼。');
         $('#authDialog').close(); $('#authForm').reset();
+      });
+      $('#cancelAuthBtn').addEventListener('click', () => $('#authDialog').close());
+      $('#resetBtn').addEventListener('click', async () => {
+        const username = String(new FormData($('#authForm')).get('username') || '').trim();
+        if (!validUsername(username)) { setNotice('請先輸入帳號，再按忘記密碼。'); return; }
+        let email;
+        try { email = await resolveLoginEmail(username); } catch (error) { setNotice(`找不到帳號：${error.message}`); return; }
+        if (!email) { setNotice('找不到這個帳號。'); return; }
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: 'https://janet923.github.io/fixly-repair-system/' });
+        setNotice(error ? `寄送重設信失敗：${error.message}` : '重設密碼信已寄出，請查看 Gmail。');
       });
       $('#ticketForm').addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -156,7 +178,7 @@
 
       if (supabase) {
         supabase.auth.onAuthStateChange((_event, session) => {
-          $('#userState').textContent = session?.user?.email || '訪客預覽';
+          $('#userState').textContent = session?.user?.user_metadata?.username || '訪客預覽';
           $('#loginBtn').textContent = session ? '登出' : '登入';
           loadTickets();
         });
