@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadTickets();
     </script>
   </body>
-</html>
+</html><script>(() => {  const url = window.FIXLY_SUPABASE_URL || '';  const key = window.FIXLY_SUPABASE_ANON_KEY || '';  if (!url || !key) return;  const token = () => { for (const name of Object.keys(localStorage)) { if (!name.endsWith('-auth-token')) continue; try { const value = JSON.parse(localStorage.getItem(name)); if (value?.access_token) return value.access_token; } catch {} } return ''; };  const sync = async () => {    const label = document.querySelector('#userState');    if (!label) return;    const accessToken = token();    if (!accessToken) { label.textContent = '訪客預覽'; return; }    try {      const userResponse = await fetch(url + '/auth/v1/user', { headers: { apikey: key, Authorization: 'Bearer ' + accessToken } });      const user = await userResponse.json();      const profileResponse = await fetch(url + '/rest/v1/profiles?id=eq.' + encodeURIComponent(user.id) + '&select=username,role', { headers: { apikey: key, Authorization: 'Bearer ' + accessToken } });      const profile = (await profileResponse.json())[0];      const name = profile?.username || user.user_metadata?.username || user.email || '已登入';      label.textContent = profile?.role === 'admin' ? name + '（管理員）' : name;    } catch { label.textContent = '已登入'; }  };  sync();  window.addEventListener('storage', sync);  setInterval(sync, 2000);})();</script>
 
 <script>
 (() => {
