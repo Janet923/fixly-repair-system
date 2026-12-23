@@ -1,3 +1,39 @@
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const ticketDialog = document.querySelector('#ticketDialog');
+  const ticketForm = document.querySelector('#ticketForm');
+  const cancelButton = ticketDialog?.querySelector('button[value="cancel"]');
+  cancelButton?.setAttribute('type', 'button');
+  cancelButton?.addEventListener('click', () => {
+    ticketDialog.close();
+    ticketForm?.reset();
+  });
+
+  const navItems = [...document.querySelectorAll('.nav-item')];
+  const panelTitle = document.querySelector('.panel h2');
+  const notice = document.querySelector('#notice');
+  navItems.forEach((button, index) => {
+    button.addEventListener('click', () => {
+      navItems.forEach((item) => item.classList.remove('active'));
+      button.classList.add('active');
+      if (index === 0) {
+        panelTitle.textContent = '最近報修';
+        return;
+      }
+      if (index === 1) {
+        panelTitle.textContent = '處理紀錄';
+        notice.textContent = '目前顯示所有報修案件的處理紀錄。';
+        notice.style.display = 'block';
+        return;
+      }
+      panelTitle.textContent = '設定';
+      document.querySelector('#ticketRows').innerHTML = '<tr><td colspan="5" class="empty">設定功能尚未開放。</td></tr>';
+      notice.textContent = '目前登入帳號可提交報修。';
+      notice.style.display = 'block';
+    });
+  });
+});
+</script>
 <!doctype html>
 <html lang="zh-Hant">
   <head>
