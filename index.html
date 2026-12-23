@@ -200,3 +200,46 @@
     </script>
   </body>
 </html>
+
+<script>
+(() => {
+  const ticketDialog = document.querySelector('#ticketDialog');
+  const ticketForm = document.querySelector('#ticketForm');
+  const cancelTicketButton = ticketDialog?.querySelector('button[value="cancel"]');
+
+  cancelTicketButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    ticketDialog.close();
+    ticketForm?.reset();
+  });
+
+  const navItems = [...document.querySelectorAll('.nav-item')];
+  const panelTitle = document.querySelector('.panel h2');
+
+  navItems.forEach((button, index) => {
+    button.addEventListener('click', async () => {
+      navItems.forEach((item) => item.classList.remove('active'));
+      button.classList.add('active');
+
+      if (index === 0) {
+        panelTitle.textContent = '最近報修';
+        await loadTickets();
+        return;
+      }
+
+      if (index === 1) {
+        panelTitle.textContent = '處理紀錄';
+        setNotice('目前顯示所有報修案件的處理紀錄。');
+        await loadTickets();
+        return;
+      }
+
+      panelTitle.textContent = '設定';
+      document.querySelector('#ticketRows').innerHTML =
+        '<tr><td colspan="5" class="empty">設定功能尚未開放。</td></tr>';
+      setNotice('目前登入帳號可提交報修。');
+    });
+  });
+})();
+</script>
