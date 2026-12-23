@@ -288,3 +288,65 @@ document.addEventListener('DOMContentLoaded', () => {
   cancelTicketButton?.setAttribute('type', 'button');
 })();
 </script>
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+  const enhancedUrl = window.FIXLY_SUPABASE_URL || '';
+  const enhancedKey = window.FIXLY_SUPABASE_ANON_KEY || '';
+  const enhancedClient = enhancedUrl && enhancedKey ? createClient(enhancedUrl, enhancedKey) : null;
+  const enhancedEsc = (value) => String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+  const enhancedRows = document.querySelector('#ticketRows');
+  const enhancedHead = document.querySelector('.panel-head h2');
+  const enhancedNotice = document.querySelector('#notice');
+  const enhancedNav = [...document.querySelectorAll('.nav-item')];
+  const enhancedSetNotice = (text, visible = true) => { enhancedNotice.textContent = text; enhancedNotice.style.display = visible ? 'block' : 'none'; };
+  const enhancedSetTable = (headers, body) => {
+    const table = enhancedRows.closest('table');
+    table.querySelector('thead').innerHTML = '<tr>' + headers.map((header) => '<th>' + enhancedEsc(header) + '</th>').join('') + '</tr>';
+    enhancedRows.innerHTML = body || '<tr><td colspan="' + headers.length + '" class="empty">目前沒有資料。</td></tr>';
+  };
+  const enhancedLoadOverview = async () => {
+    enhancedHead.textContent = '最近報修';
+    enhancedSetTable(['案件編號', '標題', '類別', '優先級', '狀態'], '<tr><td colspan="5" class="empty">正在載入報修案件…</td></tr>');
+    if (!enhancedClient) { enhancedSetNotice('目前無法連線到資料庫。'); return; }
+    const result = await enhancedClient.from('tickets').select('id,ticket_no,title,description,category,priority,status').order('created_at', { ascending: false });
+    if (result.error) { enhancedSetNotice('讀取報修案件失敗：' + result.error.message); return; }
+    const tickets = result.data || [];
+    document.querySelector('#totalCount').textContent = tickets.length;
+    document.querySelector('#progressCount').textContent = tickets.filter((ticket) => ticket.status === '處理中').length;
+    document.querySelector('#doneCount').textContent = tickets.filter((ticket) => ticket.status === '已完成').length;
+    enhancedSetNotice('', false);
+    const body = tickets.map((ticket) => '<tr><td>#' + enhancedEsc(ticket.ticket_no ?? ticket.id.slice(0, 8)) + '</td><td><strong>' + enhancedEsc(ticket.title) + '</strong><br><span class="muted">' + enhancedEsc(ticket.description || '') + '</span></td><td>' + enhancedEsc(ticket.category || '—') + '</td><td>' + enhancedEsc(ticket.priority || '—') + '</td><td><span class="badge">' + enhancedEsc(ticket.status || '未設定') + '</span></td></tr>').join('');
+    enhancedSetTable(['案件編號', '標題', '類別', '優先級', '狀態'], body);
+  };
+  const enhancedLoadHistory = async () => {
+    enhancedHead.textContent = '處理紀錄';
+    enhancedSetTable(['時間', '案件編號', '動作', '操作者', '詳細資料'], '<tr><td colspan="5" class="empty">正在載入處理紀錄…</td></tr>');
+    if (!enhancedClient) { enhancedSetNotice('目前無法連線到資料庫。'); return; }
+    const result = await enhancedClient.from('ticket_activity').select('id,ticket_id,actor_id,action,metadata,created_at').order('created_at', { ascending: false });
+    if (result.error) { enhancedSetNotice('讀取處理紀錄失敗：' + result.error.message); return; }
+    const activities = result.data || [];
+    if (!activities.length) { enhancedSetNotice('目前尚無處理紀錄。'); enhancedSetTable(['時間', '案件編號', '動作', '操作者', '詳細資料'], ''); return; }
+    enhancedSetNotice('已載入 ' + activities.length + ' 筆處理紀錄。');
+    const body = activities.map((item) => '<tr><td>' + enhancedEsc(new Date(item.created_at).toLocaleString('zh-TW')) + '</td><td>' + enhancedEsc(item.ticket_id) + '</td><td>' + enhancedEsc(item.action) + '</td><td>' + enhancedEsc(item.actor_id || '系統') + '</td><td>' + enhancedEsc(JSON.stringify(item.metadata || {})) + '</td></tr>').join('');
+    enhancedSetTable(['時間', '案件編號', '動作', '操作者', '詳細資料'], body);
+  };
+  const enhancedLoadSettings = async () => {
+    enhancedHead.textContent = '設定';
+    if (!enhancedClient) { enhancedSetNotice('目前無法連線到資料庫。'); return; }
+    const userResult = await enhancedClient.auth.getUser();
+    const user = userResult.data?.user;
+    const rows = [
+      '<tr><td>登入狀態</td><td>' + (user ? '已登入' : '未登入') + '</td></tr>',
+      '<tr><td>資料庫連線</td><td>正常</td></tr>',
+      '<tr><td>通知信箱</td><td>' + enhancedEsc(user?.email || '登入後可查看') + '</td></tr>',
+      '<tr><td>帳號管理</td><td>' + (user ? '可使用忘記密碼功能' : '請先登入') + '</td></tr>'
+    ].join('');
+    enhancedSetNotice(user ? '目前登入帳號可使用報修與帳號功能。' : '目前尚未登入；登入後可使用完整帳號功能。');
+    enhancedSetTable(['設定項目', '目前狀態'], rows);
+  };
+  enhancedNav.forEach((button, index) => button.addEventListener('click', () => {
+    if (index === 0) enhancedLoadOverview();
+    if (index === 1) enhancedLoadHistory();
+    if (index === 2) enhancedLoadSettings();
+  }));
+</script>
