@@ -389,3 +389,4 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <script>(()=>{setInterval(()=>{const t=document.querySelector('#ticketRows')?.closest('table');if(!t)return;const hs=t.querySelectorAll('thead th');for(let i=hs.length-1;i>=5;i--)hs[i].remove();t.querySelectorAll('tbody tr').forEach(r=>{for(let i=r.cells.length-1;i>=6;i--)r.deleteCell(i)})},700)})();</script>
 <style>#ticketRows.closest('table') thead th:nth-child(n+7),#ticketRows.closest('table') tbody td:nth-child(n+7){display:none}</style>
+<style>.table-wrap table thead th:nth-child(n+7),.table-wrap table tbody td:nth-child(n+7){display:none}</style>
