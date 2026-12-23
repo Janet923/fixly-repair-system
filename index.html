@@ -390,3 +390,89 @@ document.addEventListener('DOMContentLoaded', () => {
 <script>(()=>{setInterval(()=>{const t=document.querySelector('#ticketRows')?.closest('table');if(!t)return;const hs=t.querySelectorAll('thead th');for(let i=hs.length-1;i>=5;i--)hs[i].remove();t.querySelectorAll('tbody tr').forEach(r=>{for(let i=r.cells.length-1;i>=6;i--)r.deleteCell(i)})},700)})();</script>
 <style>#ticketRows.closest('table') thead th:nth-child(n+7),#ticketRows.closest('table') tbody td:nth-child(n+7){display:none}</style>
 <style>.table-wrap table thead th:nth-child(n+7),.table-wrap table tbody td:nth-child(n+7){display:none}</style>
+
+<script>
+(() => {
+  const supabaseUrl = window.FIXLY_SUPABASE_URL || '';
+  const anonKey = window.FIXLY_SUPABASE_ANON_KEY || '';
+  if (!supabaseUrl || !anonKey) return;
+  const rest = supabaseUrl + '/rest/v1/';
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const getToken = () => {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.endsWith('-auth-token')) continue;
+      try { const data = JSON.parse(localStorage.getItem(key)); if (data?.access_token) return data.access_token; } catch {}
+    }
+    return '';
+  };
+  const request = async (path, options = {}) => {
+    const token = getToken();
+    const response = await fetch(rest + path, { ...options, headers: { apikey: anonKey, Authorization: 'Bearer ' + (token || anonKey), 'Content-Type': 'application/json', ...(options.headers || {}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error_description || '資料讀取失敗');
+    return data;
+  };
+  const getUser = async () => {
+    const token = getToken();
+    if (!token) return null;
+    const response = await fetch(supabaseUrl + '/auth/v1/user', { headers: { apikey: anonKey, Authorization: 'Bearer ' + token } });
+    return response.ok ? response.json() : null;
+  };
+  const isAdminProfile = (profile) => profile && (profile.role === 'admin' || profile.role === 'manager' || profile.is_admin === true || profile.is_staff === true);
+  const makeDialog = () => {
+    let dialog = document.querySelector('#adminDialog');
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.id = 'adminDialog';
+    dialog.innerHTML = '<div class="modal" style="min-width:min(920px,92vw);max-height:82vh;overflow:auto"><h2>管理員後台</h2><p class="muted">只有管理員可查看案件並更新處理狀態。</p><div id="adminNotice" class="notice" hidden></div><div class="table-wrap"><table><thead><tr><th>案件編號</th><th>標題</th><th>優先級</th><th>狀態</th><th>建立時間</th><th>操作</th></tr></thead><tbody id="adminRows"><tr><td colspan="6">正在載入案件…</td></tr></tbody></table></div><div id="adminComments" class="form-grid" style="margin-top:16px"></div><div class="modal-actions"><button type="button" class="btn" id="adminClose">關閉</button></div></div>';
+    document.body.appendChild(dialog);
+    dialog.querySelector('#adminClose').onclick = () => dialog.close();
+    return dialog;
+  };
+  const showNotice = (dialog, message, error = false) => { const node = dialog.querySelector('#adminNotice'); node.textContent = message; node.hidden = !message; node.className = error ? 'notice error' : 'notice'; };
+  const loadComments = async (dialog, ticket) => {
+    const box = dialog.querySelector('#adminComments');
+    box.innerHTML = '<div class="card"><strong>案件留言</strong><div class="muted">正在載入…</div></div>';
+    try {
+      const comments = await request('ticket_comments?select=body,author_id,created_at&ticket_id=eq.' + encodeURIComponent(ticket.id) + '&order=created_at.asc');
+      box.innerHTML = '<div class="card"><strong>#' + esc(ticket.ticket_no ?? ticket.id.slice(0,8)) + '｜案件留言</strong>' + (comments.length ? comments.map((comment) => '<div style="padding:8px 0;border-top:1px solid #ddd">' + esc(comment.body) + '<div class="muted">' + esc(new Date(comment.created_at).toLocaleString('zh-TW')) + '</div></div>').join('') : '<div class="muted" style="padding-top:8px">目前尚無留言。</div>') + '</div>';
+    } catch (error) { box.innerHTML = '<div class="notice">留言讀取失敗：' + esc(error.message) + '</div>'; }
+  };
+  const loadTickets = async (dialog) => {
+    const rows = dialog.querySelector('#adminRows');
+    rows.innerHTML = '<tr><td colspan="6">正在載入案件…</td></tr>';
+    try {
+      const tickets = await request('tickets?select=id,ticket_no,title,priority,status,created_at&order=created_at.desc');
+      if (!tickets.length) { rows.innerHTML = '<tr><td colspan="6">目前沒有案件。</td></tr>'; return; }
+      rows.innerHTML = tickets.map((ticket) => '<tr data-ticket-id="' + esc(ticket.id) + '"><td>#' + esc(ticket.ticket_no ?? ticket.id.slice(0,8)) + '</td><td>' + esc(ticket.title || '未命名案件') + '</td><td>' + esc(ticket.priority || '一般') + '</td><td><select class="admin-status" aria-label="案件狀態"><option>待處理</option><option>處理中</option><option>已完成</option><option>已取消</option></select></td><td>' + esc(ticket.created_at ? new Date(ticket.created_at).toLocaleString('zh-TW') : '') + '</td><td><button type="button" class="btn admin-comments">查看留言</button></td></tr>').join('');
+      [...rows.querySelectorAll('tr')].forEach((row, index) => {
+        const ticket = tickets[index];
+        const select = row.querySelector('.admin-status');
+        select.value = ticket.status || '待處理';
+        select.onchange = async () => {
+          select.disabled = true;
+          try { await request('tickets?id=eq.' + encodeURIComponent(ticket.id), { method:'PATCH', headers:{ Prefer:'return=minimal' }, body: JSON.stringify({ status: select.value }) }); showNotice(dialog, '案件 #' + (ticket.ticket_no ?? ticket.id.slice(0,8)) + ' 已更新為「' + select.value + '」。'); }
+          catch (error) { select.value = ticket.status || '待處理'; showNotice(dialog, '狀態更新失敗：' + error.message, true); }
+          finally { select.disabled = false; }
+        };
+        row.querySelector('.admin-comments').onclick = () => loadComments(dialog, ticket);
+      });
+    } catch (error) { rows.innerHTML = '<tr><td colspan="6">案件讀取失敗：' + esc(error.message) + '</td></tr>'; showNotice(dialog, '管理資料讀取失敗，請確認資料庫權限政策。', true); }
+  };
+  const start = async () => {
+    const user = await getUser();
+    if (!user?.id) return;
+    let profiles;
+    try { profiles = await request('profiles?id=eq.' + encodeURIComponent(user.id) + '&select=*'); } catch { return; }
+    if (!isAdminProfile(profiles?.[0])) return;
+    const button = document.createElement('button');
+    button.type = 'button'; button.id = 'adminEntry'; button.className = 'btn primary'; button.textContent = '管理後台';
+    button.style.cssText = 'margin-left:8px;';
+    const target = document.querySelector('.topbar, header, .sidebar, nav') || document.body;
+    target.appendChild(button);
+    const dialog = makeDialog();
+    button.onclick = async () => { dialog.showModal(); await loadTickets(dialog); };
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once:true }); else start();
+})();
+</script>
