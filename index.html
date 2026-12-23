@@ -520,3 +520,13 @@ document.addEventListener('DOMContentLoaded', () => {
 }
 </style>
 <style>dialog#adminDialog[open]{position:fixed!important;inset:4vh 2vw!important;width:auto!important;max-width:none!important;height:auto!important;max-height:92vh!important;margin:0!important}#adminDialog>.modal{width:100%!important;max-width:none!important;min-height:100%!important;box-sizing:border-box!important;overflow:auto!important}#adminDialog .table-wrap{max-height:calc(92vh - 180px)!important;overflow:auto!important}</style>
+
+<script>
+(()=>{
+ const u=window.FIXLY_SUPABASE_URL||'',k=window.FIXLY_SUPABASE_ANON_KEY||'';
+ const token=()=>{for(const n of Object.keys(localStorage)){if(n.endsWith('-auth-token')){try{const x=JSON.parse(localStorage.getItem(n));if(x?.access_token)return x.access_token}catch(e){}}}return k};
+ const show=(t,d)=>{let q=document.querySelector('#contentDialog');if(!q){q=document.createElement('dialog');q.id='contentDialog';q.innerHTML='<div class="modal"><h2 id="contentTitle">報修內容</h2><div id="contentBody" class="card" style="white-space:pre-wrap;margin-top:16px"></div><div class="modal-actions"><button type="button" class="btn" id="contentClose">關閉</button></div></div>';document.body.appendChild(q);q.querySelector('#contentClose').onclick=()=>q.close()}q.querySelector('#contentTitle').textContent=t||'報修內容';q.querySelector('#contentBody').textContent=d||'未填寫報修內容';q.showModal()};
+ const add=async()=>{if(!u||!k)return;let data;try{const r=await fetch(u+'/rest/v1/tickets?select=id,ticket_no,title,description',{headers:{apikey:k,Authorization:'Bearer '+token()}});data=await r.json()}catch(e){return}if(!Array.isArray(data))return;document.querySelectorAll('tbody tr').forEach(row=>{if(row.querySelector('.content-view'))return;const txt=row.textContent||'';const hit=data.find(x=>txt.includes(x.title||'')||txt.includes('#'+(x.ticket_no||x.id.slice(0,8))));if(!hit)return;const table=row.closest('table');if(table&&!table.querySelector('[data-content-head]')){const h=table.querySelector('thead tr');if(h)h.insertAdjacentHTML('beforeend','<th data-content-head>內容</th>')}const cell=row.insertCell(-1),b=document.createElement('button');b.type='button';b.className='btn content-view';b.textContent='查看內容';b.onclick=()=>show(hit.title,hit.description);cell.appendChild(b)});};
+ let timer;const schedule=()=>{clearTimeout(timer);timer=setTimeout(add,250)};new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});schedule();
+})();
+</script>
