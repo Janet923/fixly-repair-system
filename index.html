@@ -374,3 +374,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const observer = new MutationObserver(() => { decorate(); }); observer.observe(document.body, { childList:true, subtree:true }); setTimeout(decorate, 800);
 })();
 </script>
+<script>
+(()=>{
+ const u=window.FIXLY_SUPABASE_URL,k=window.FIXLY_SUPABASE_ANON_KEY,api=u+'/rest/v1/',H={apikey:k,Authorization:'Bearer '+k,'Content-Type':'application/json'};
+ if(!u||!k)return;
+ const get=async p=>{const r=await fetch(api+p,{headers:H});const x=await r.json();if(!r.ok)throw Error(x.message||'讀取失敗');return x};
+ const show=async t=>{let d=document.querySelector('#commentDialog');if(!d){d=document.createElement('dialog');d.id='commentDialog';d.innerHTML='<div class="modal"><h2>案件留言</h2><div id="commentTitle" class="muted"></div><div id="commentList" class="form-grid"></div><form id="commentForm"><label>新增留言<textarea name="body" maxlength="2000" required></textarea></label><div class="modal-actions"><button type="button" class="btn" id="commentClose">關閉</button><button class="btn primary">送出留言</button></div></form></div>';document.body.append(d);d.querySelector('#commentClose').onclick=()=>d.close();d.querySelector('#commentForm').onsubmit=async e=>{e.preventDefault();alert('請先登入後再留言。');};}d.querySelector('#commentTitle').textContent='#'+(t.ticket_no??t.id.slice(0,8))+'｜'+t.title;d.querySelector('#commentList').innerHTML='<div class="empty">正在載入留言…</div>';d.showModal();try{const a=await get('ticket_comments?select=id,author_id,body,created_at&ticket_id=eq.'+t.id+'&order=created_at.asc');d.querySelector('#commentList').innerHTML=a.length?a.map(x=>'<div class="card"><strong>'+String(x.body).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</strong><div class="muted">'+new Date(x.created_at).toLocaleString('zh-TW')+'</div></div>').join(''):'<div class="empty">目前尚無留言。</div>';}catch(e){d.querySelector('#commentList').innerHTML='<div class="notice">留言讀取失敗：'+e.message+'</div>';}};
+ let done=false;setInterval(async()=>{const b=document.querySelector('#ticketRows'),table=b?.closest('table');if(done||!b||b.querySelector('.empty')||!b.children.length)return;try{const ts=await get('tickets?select=id,ticket_no,title&order=created_at.desc');table.querySelector('thead tr').insertAdjacentHTML('beforeend','<th>操作</th>');[...b.rows].forEach(r=>{const no=r.cells[0]?.textContent.trim(),title=r.cells[1]?.querySelector('strong')?.textContent.trim(),t=ts.find(x=>('#'+(x.ticket_no??x.id.slice(0,8)))===no||x.title===title);if(!t)return;const c=r.insertCell();const q=document.createElement('button');q.type='button';q.className='btn';q.textContent='留言';q.onclick=()=>show(t);c.append(q)});done=true;}catch{}}
+ ,500);
+})();
+</script>
