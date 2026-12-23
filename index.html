@@ -502,3 +502,20 @@ document.addEventListener('DOMContentLoaded', () => {
   setupAdminClose();
 })();
 </script>
+<style>
+#adminDialog {
+  width: min(96vw, 1500px);
+  max-width: none;
+  height: min(92vh, 1000px);
+  max-height: 92vh;
+}
+#adminDialog .modal {
+  width: 100%;
+  min-height: 100%;
+  overflow: auto;
+}
+#adminDialog .table-wrap {
+  max-height: calc(92vh - 180px);
+  overflow: auto;
+}
+</style>
