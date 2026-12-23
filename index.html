@@ -476,3 +476,29 @@ document.addEventListener('DOMContentLoaded', () => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once:true }); else start();
 })();
 </script>
+
+<script>
+(() => {
+  const setupAdminClose = () => {
+    const dialog = document.querySelector('#adminDialog');
+    const modal = dialog?.querySelector('.modal');
+    if (!dialog || !modal) return;
+    modal.style.position = 'relative';
+    modal.style.paddingTop = '56px';
+    if (!modal.querySelector('#adminTopClose')) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'adminTopClose';
+      button.className = 'btn';
+      button.textContent = '× 關閉';
+      button.setAttribute('aria-label', '關閉管理員後台');
+      button.style.cssText = 'position:absolute;top:14px;right:16px;padding:7px 12px;z-index:2;';
+      button.onclick = () => dialog.close();
+      modal.prepend(button);
+    }
+  };
+  const observer = new MutationObserver(setupAdminClose);
+  observer.observe(document.body, { childList: true, subtree: true });
+  setupAdminClose();
+})();
+</script>
