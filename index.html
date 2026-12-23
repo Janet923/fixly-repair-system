@@ -341,3 +341,36 @@ document.addEventListener('DOMContentLoaded', () => {
   nav.forEach((button, index) => button.addEventListener('click', () => { if (index === 0) showOverview(); if (index === 1) showHistory(); if (index === 2) showSettings(); }));
 })();
 </script>
+
+<script>
+(() => {
+  const url = window.FIXLY_SUPABASE_URL || '';
+  const key = window.FIXLY_SUPABASE_ANON_KEY || '';
+  if (!url || !key) return;
+  const api = url + '/rest/v1/';
+  const baseHeaders = { apikey: key, 'Content-Type': 'application/json' };
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const token = () => { for (const k of Object.keys(localStorage)) { if (!k.endsWith('-auth-token')) continue; try { const v = JSON.parse(localStorage.getItem(k)); if (v?.access_token) return v.access_token; } catch {} } return ''; };
+  const headers = () => ({ ...baseHeaders, Authorization: 'Bearer ' + (token() || key) });
+  const fetchJson = async (path, options = {}) => { const r = await fetch(api + path, { ...options, headers: { ...headers(), ...(options.headers || {}) } }); const p = await r.json().catch(() => ({})); if (!r.ok) throw new Error(p.message || p.error_description || '資料讀取失敗'); return p; };
+  let tickets = [];
+  const loadTickets = async () => { try { tickets = await fetchJson('tickets?select=id,ticket_no,title&order=created_at.desc'); } catch { tickets = []; } };
+  const currentUser = async () => { const t = token(); if (!t) return null; try { return await fetchJson('../auth/v1/user'); } catch { return null; } };
+  const ensureDialog = () => {
+    if (document.querySelector('#commentDialog')) return document.querySelector('#commentDialog');
+    const d = document.createElement('dialog'); d.id = 'commentDialog'; d.innerHTML = '<div class="modal"><h2>案件留言</h2><div class="muted" id="commentTicketLabel"></div><div id="commentList" class="form-grid"><div class="empty">正在載入留言…</div></div><form id="commentForm"><label>新增留言<textarea name="body" maxlength="2000" placeholder="輸入要留給處理人員的補充說明"></textarea></label><div class="modal-actions"><button class="btn" type="button" id="closeCommentBtn">關閉</button><button class="btn primary" type="submit">送出留言</button></div></form></div>'; document.body.appendChild(d); d.querySelector('#closeCommentBtn').onclick = () => d.close(); return d;
+  };
+  const openComments = async (ticket) => {
+    const d = ensureDialog(); d.querySelector('#commentTicketLabel').textContent = '#' + (ticket.ticket_no ?? ticket.id.slice(0,8)) + '｜' + (ticket.title || '案件'); d.querySelector('#commentList').innerHTML = '<div class="empty">正在載入留言…</div>'; d.querySelector('#commentForm textarea').value = ''; d.showModal();
+    try { const list = await fetchJson('ticket_comments?select=id,author_id,body,created_at&ticket_id=eq.' + encodeURIComponent(ticket.id) + '&order=created_at.asc'); d.querySelector('#commentList').innerHTML = list.length ? list.map((x) => '<div class="card"><strong>' + esc(x.body) + '</strong><div class="muted">' + esc(new Date(x.created_at).toLocaleString('zh-TW')) + '｜' + esc((x.author_id || '').slice(0,8)) + '</div></div>').join('') : '<div class="empty">目前尚無留言。</div>'; } catch (e) { d.querySelector('#commentList').innerHTML = '<div class="notice">留言讀取失敗：' + esc(e.message) + '</div>'; }
+    d.querySelector('#commentForm').onsubmit = async (event) => { event.preventDefault(); const body = d.querySelector('textarea').value.trim(); if (!body) return; const user = await currentUser(); if (!user?.id) { alert('請先登入後再留言。'); return; } const button = d.querySelector('button[type="submit"]'); button.disabled = true; try { await fetchJson('ticket_comments', { method:'POST', headers:{ Prefer:'return=minimal' }, body: JSON.stringify({ ticket_id: ticket.id, author_id: user.id, body }) }); d.querySelector('textarea').value = ''; await openComments(ticket); } catch (e) { alert('留言送出失敗：' + e.message); } finally { button.disabled = false; } };
+  };
+  const decorate = async () => {
+    const table = document.querySelector('#ticketRows')?.closest('table'); const body = document.querySelector('#ticketRows'); if (!table || !body || !body.children.length || body.querySelector('.empty')) return;
+    await loadTickets(); if (!tickets.length || table.querySelector('th[data-comments]')) return;
+    table.querySelector('thead tr')?.insertAdjacentHTML('beforeend', '<th data-comments>操作</th>');
+    [...body.querySelectorAll('tr')].forEach((row) => { const text = row.cells[0]?.textContent || ''; const title = row.cells[1]?.querySelector('strong')?.textContent || ''; const ticket = tickets.find((x) => ('#' + (x.ticket_no ?? x.id.slice(0,8))) === text.trim() || x.title === title); if (!ticket) return; const cell = document.createElement('td'); const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = '留言'; b.onclick = () => openComments(ticket); cell.appendChild(b); row.appendChild(cell); });
+  };
+  const observer = new MutationObserver(() => { decorate(); }); observer.observe(document.body, { childList:true, subtree:true }); setTimeout(decorate, 800);
+})();
+</script>
